@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Frost-Watch ZA</title>
+<meta name="claude:search" content="A scrolling story map about winter frost in South Africa's Free State, seen by the MODIS satellite at night from 2009 to 2018. Readers scroll through chapters while a map changes beside them, play through ten winters, click any square kilometre for its frost record, compare weather stations, test a frost model and drag a what-if slider. Styled like a printed survey sheet in paper, ink and frost blue; a scrollytelling atlas page.">
+<meta name="data-base" content="">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Alegreya:wght@500;700&family=Alegreya+Sans:wght@400;500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* VOICE everyday-to-work: a personal research story with real numbers, calm and exact
+   IDEA a printed survey sheet of frost: paper, ink, contour brown, frost blue, graticule ticks
+   PICTURE the 1 km frost map itself, sticky beside the story, recoloured live from packed pixels
+   COLOUR paper #EEF0E6 ground, ink #23312F, frost/water blue #2F6F9A leading, contour #A0673A accent
+   TYPE Alegreya display + Alegreya Sans text
+   LAYOUT laptop: story column left (40%), sticky map right; phone: map sticky on top, chapters scroll beneath */
+:root{color-scheme:light dark;--bg:light-dark(#EEF0E6,#141c1b);--sheet:light-dark(#F6F7F0,#1c2625);--sheet2:light-dark(#E3E7D8,#24302e);--ink:light-dark(#23312F,#E6EAE0);--soft:light-dark(#4E5C58,#AEB8B2);--rule:light-dark(#C9CEBB,#3a4744);--water:light-dark(#2F6F9A,#7DB3D6);--contour:light-dark(#A0673A,#D9A06D);--veld:light-dark(#6E8B3D,#A6C177)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Alegreya Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Alegreya,Georgia,serif;line-height:1.05;letter-spacing:-.02em;text-wrap:balance;margin:0}
+a{color:var(--water)}
+button,input,select{font:inherit;color:inherit}
+.band{padding-block:clamp(24px,4vw,56px);padding-inline:max(4vw,16px)}
+.fig{position:relative}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:13px "Alegreya Sans",system-ui,sans-serif;fill:var(--soft);paint-order:stroke;stroke:var(--sheet);stroke-width:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:12px max(4vw,16px);min-height:58px;border-bottom:1px solid var(--rule);background:var(--sheet)}
+.mark{display:flex;align-items:center;gap:10px;font-family:Alegreya,serif;font-weight:700;font-size:19px;text-decoration:none;color:var(--ink)}
+.proj{font-family:Alegreya,serif;font-size:17px;color:var(--contour);padding-left:12px;border-left:1px solid var(--rule)}
+.top nav{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.top nav a{font-size:14px;text-decoration:none;color:var(--soft);padding:6px 8px;border-radius:6px}
+.top nav a:hover,.top nav a:focus-visible{background:var(--sheet2);color:var(--ink)}
+</style>
+<header class="top">
+  <a class="mark" href="https://seabilwe.github.io/">
+    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><g fill="none" stroke="var(--contour)" stroke-width="1.6"><path d="M17 4c7 0 13 5 13 12s-6 14-13 14S4 24 4 17 10 4 17 4z"/><path d="M17 9c4.5 0 8 3.4 8 7.6S21.5 25 17 25s-8-3.6-8-8 3.5-8 8-8z"/><circle cx="17" cy="17" r="3.6"/></g><circle cx="17" cy="17" r="1.4" fill="var(--ink)"/></svg>
+    Seabilwe Tilodi
+  </a>
+  <span class="proj">Frost-Watch ZA</span>
+  <nav aria-label="Chapters">
+    <a href="#c-start">Start</a><a href="#c-where">Where</a><a href="#c-winters">Ten winters</a><a href="#c-stations">Stations</a><a href="#c-model">The model</a><a href="#c-whatif">What if</a><a href="#c-limits">Limits</a>
+  </nav>
+</header>
+
+<style>
+.story{display:grid;grid-template-columns:minmax(0,40fr) minmax(0,60fr);align-items:start}
+.steps{padding:0 max(3vw,16px) 30vh max(4vw,16px)}
+.step{min-height:78vh;display:flex;flex-direction:column;justify-content:center;padding-block:28px}
+.card{background:var(--sheet);border:1px solid var(--rule);border-radius:10px;padding:22px 22px 20px;box-shadow:0 1px 0 var(--rule)}
+.step:not(.on) .card{opacity:.72}
+.card{transition:opacity .35s}
+.card h2{font-size:clamp(26px,2.6vw,34px);margin-bottom:12px}
+.card p{margin:0 0 12px;max-width:62ch}
+.card p:last-child{margin-bottom:0}
+.lead h1{font-size:clamp(36px,4.4vw,54px);margin-bottom:14px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(7.5em,1fr));gap:10px;margin:16px 0 4px}
+.figs div{border-top:2px solid var(--water);padding-top:6px}
+.figs b{display:block;font-family:Alegreya,serif;font-size:30px;line-height:1.1;white-space:nowrap}
+.figs span{font-size:14px;color:var(--soft)}
+.note{font-size:14px;color:var(--soft)}
+.mapcol{position:sticky;top:58px;height:calc(100svh - 58px);padding:12px max(4vw,16px) 12px 0}
+@media(min-width:861px){.top{position:sticky;top:0;z-index:1000;flex-wrap:nowrap}.top nav{flex-wrap:nowrap;overflow-x:auto}}
+html{scroll-padding-top:72px}
+.mapbox{position:relative;height:100%;border:1px solid var(--rule);border-radius:10px;overflow:hidden;background:var(--sheet)}
+#map{position:absolute;inset:0;background:var(--sheet)}
+.leaflet-image-layer{image-rendering:pixelated}
+.leaflet-container{font:inherit}
+.leaflet-control-attribution{font-size:12px;background:color-mix(in srgb,var(--sheet) 85%,transparent)!important;color:var(--soft)}
+.leaflet-control-attribution a{color:var(--water)}
+@media(max-width:860px){.story{grid-template-columns:minmax(0,1fr)}.mapcol{order:-1;height:52svh;top:0;z-index:5;padding:8px 10px;background:var(--bg)}.steps{padding:0 12px 24vh}.step{min-height:60svh}}
+</style>
+<main class="story">
+<div class="steps" id="steps">
+
+<section class="step" id="c-start" data-s="intro">
+  <div class="card lead">
+    <h1>How often does a Free State winter night freeze?</h1>
+    <p>For my MSc in 2020 I asked whether a satellite's night-time land surface temperature could pick out frost on Free State farmland. Six years on, I re-ran the whole study in open tools, using real nights instead of averages, and fixed what my examiners and I missed.</p>
+    <div class="figs" id="headfigs">
+      <div><b id="hf-jja">43%</b><span>of clear winter nights below 0 °C at the surface</span></div>
+      <div><b>0.80</b><span>AUC: LST picks out frost nights at stations it never saw</span></div>
+      <div><b>920</b><span>nights mapped, Jun–Aug 2009–2018, at 1 km</span></div>
+    </div>
+    <p class="note" id="loadmsg">Loading map data…</p>
+  </div>
+</section>
+
+<section class="step" data-s="stations">
+  <div class="card">
+    <h2>Nine weather stations for 130 000 km²</h2>
+    <p>The Free State grows much of South Africa's maize and its dryland winter wheat. Frost shapes planting dates and can damage crops that are still in the field. But only nine South African Weather Service stations recorded daily minimum temperatures here across 2009–2018.</p>
+    <p>The black dots are those stations. Everything between them is what the satellite has to fill in.</p>
+  </div>
+</section>
+
+<section class="step" data-s="lst">
+  <div class="card">
+    <h2>A satellite sees the ground, not the air</h2>
+    <p>NASA's Aqua satellite passes over at about <b>01:10 at night</b>. Its MODIS sensor measures land surface temperature (LST): how cold the soil and plants are, not the air in a weather screen. The map shows the average winter-night LST; blue is below freezing.</p>
+    <div class="fig" id="f-hist" style="height:250px" role="img" aria-label="Heat map of satellite night LST against screen minimum temperature"></div>
+    <p class="note" id="hist-note">Each square counts station-nights. The brown line is the fitted relationship.</p>
+    <p>One correction mattered: MODIS dates its files in UTC, so the 01:10 pass belongs with the next morning's SAWS minimum. Matching on that day lifts the correlation from 0.62 to 0.71.</p>
+  </div>
+</section>
+
+<section class="step" id="c-where" data-s="where">
+  <div class="card">
+    <h2>Frost settles along the eastern escarpment</h2>
+    <p>Share of cloud-free nights with night LST below 0 °C. Pick a month: July is the hardest, and by August the south-west has mostly thawed.</p>
+    <div class="seg" role="group" aria-label="Month" id="seg-month">
+      <button data-m="jja" aria-pressed="true">Whole winter</button><button data-m="jun" aria-pressed="false">June</button><button data-m="jul" aria-pressed="false">July</button><button data-m="aug" aria-pressed="false">August</button>
+    </div>
+    <div class="rows" id="month-rows"></div>
+    <p class="note">Hover or tap the map for any square kilometre's value.</p>
+  </div>
+</section>
+
+<section class="step" id="c-winters" data-s="winters">
+  <div class="card">
+    <h2>No two winters alike</h2>
+    <p>Each frame is one winter, June to August. 2011 and 2014 froze on half of all clear nights; 2015 and 2016 on only a third.</p>
+    <div class="player">
+      <button id="play" aria-label="Play winters">▶</button>
+      <input type="range" id="yr" min="2009" max="2018" step="1" value="2011" aria-label="Winter">
+      <b id="yr-lab">2011</b>
+    </div>
+    <div class="fig" id="f-winters" style="height:150px" role="img" aria-label="Province mean frost-night share by winter"></div>
+  </div>
+</section>
+
+<section class="step" data-s="pixel">
+  <div class="card">
+    <h2>Every square kilometre has a record</h2>
+    <p>Click or tap anywhere in the province. The panel shows that pixel's ten winters, its months and its average winter night. It starts on a farm near the Lesotho border.</p>
+    <div id="pix" class="pix"></div>
+  </div>
+</section>
+
+<section class="step" id="c-stations" data-s="station">
+  <div class="card">
+    <h2>What the stations say</h2>
+    <p>Choose a station. The bars are air-frost nights (screen minimum below 0 °C) per winter; the comparison shows how far its pixel's LST sits from the screen.</p>
+    <div class="chips" id="chips"></div>
+    <div id="stn" class="pix"></div>
+  </div>
+</section>
+
+<section class="step" id="c-model" data-s="model">
+  <div class="card">
+    <h2>The 1.00 that wasn't</h2>
+    <p>In 2020 my best model added frost and growing degree days to LST. Both are calculated from the minimum temperature that defines a frost night, so the model was handed the answer. Tested on stations left out of fitting, it scores a perfect 1.00. LST alone, the honest test, scores 0.80.</p>
+    <div class="seg" role="group" aria-label="Frost definition" id="seg-def">
+      <button data-d="frost_lt2" aria-pressed="true">Tmin below 2 °C</button><button data-d="frost_lt0" aria-pressed="false">Below 0 °C</button>
+    </div>
+    <div class="fig" id="f-roc" style="height:280px" role="img" aria-label="ROC curves for three models"></div>
+    <div class="legend-row" id="roc-leg"></div>
+    <p class="note">Each 1 °C colder night LST multiplies the odds of a frost night by about 1.5.</p>
+  </div>
+</section>
+
+<section class="step" id="c-whatif" data-s="whatif">
+  <div class="card">
+    <h2>What if tonight is colder than usual?</h2>
+    <p>Drag the slider to make a clear night colder or warmer than each pixel's average winter night. The map shows the model's chance that a weather screen there would record air frost (below 0 °C).</p>
+    <div class="player">
+      <span class="note">Warmer</span>
+      <input type="range" id="dt" min="-6" max="6" step="0.5" value="0" aria-label="Degrees colder or warmer than average">
+      <span class="note">Colder</span>
+    </div>
+    <div class="whatif"><b id="dt-lab">An average night</b><span id="dt-out"></span></div>
+    <p class="note">An illustration from the LST-only model, which puts the 50% point at a night LST of about 0.7 °C. Expect errors of about 3 °C at any one station.</p>
+  </div>
+</section>
+
+<section class="step" data-s="ndvi">
+  <div class="card">
+    <h2>Greenness can't show frost damage</h2>
+    <p>In 2020 I used MODIS NDVI to talk about frost damage. Re-checked: NDVI fell from June to August at every station in every winter, but by the same amount whether that winter was mild or harsh.</p>
+    <div class="fig" id="f-ndvi" style="height:230px" role="img" aria-label="Scatter of NDVI change against accumulated frost degree days"></div>
+    <p class="note" id="ndvi-note"></p>
+  </div>
+</section>
+
+<section class="step" id="c-limits" data-s="seam">
+  <div class="card">
+    <h2>A flaw in the satellite record</h2>
+    <p>South of 30° S (the orange dashes) the MODIS tile has gaps on cold, clear nights that the northern tile doesn't. Those pixels get about 98 fewer usable nights, so the south looks about 7 points less frosty than it really is.</p>
+    <p>Drag the handle on the map: frost share on the left, usable nights on the right.</p>
+    <p class="note">The values agree across the seam whenever both tiles have data, so the gap is in the source files. All nine stations are north of it.</p>
+  </div>
+</section>
+
+<section class="step" data-s="next">
+  <div class="card">
+    <h2>What I would use now</h2>
+    <ul class="list">
+      <li><b>MODIS v6.1</b> LST from both Aqua (01:30) and Terra (22:30). The v6 files used here were retired in 2023.</li>
+      <li><b>Meteosat SEVIRI LST</b> every 15 minutes, to catch the real pre-dawn minimum.</li>
+      <li><b>VIIRS LST</b> for the years after MODIS.</li>
+      <li><b>SANLC 2022</b> and the <b>ESA WorldCereal</b> winter-cereal map, to keep the analysis on wheat fields.</li>
+      <li><b>ERA5-Land</b> hourly air temperature and the <b>ARC</b> station network, for far more than nine ground points.</li>
+    </ul>
+  </div>
+</section>
+</div>
+
+<div class="mapcol">
+  <div class="mapbox">
+    <div id="map" aria-label="Map of the Free State"></div>
+    <div class="maptitle" id="maptitle"></div>
+    <div class="legend" id="legend"></div>
+    <div class="readout" id="readout">Hover over the map</div>
+    <label class="basemap"><input type="checkbox" id="bm"> Basemap</label>
+    <div class="swipe" id="swipe" hidden><div class="handle" tabindex="0" role="slider" aria-label="Swipe between frost share and usable nights" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"></div></div>
+  </div>
+</div>
+</main>
+
+<style>
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
+.seg button,.chips button{border:1px solid var(--rule);background:var(--bg);border-radius:999px;padding:9px 14px;min-height:44px;cursor:pointer}
+.seg button[aria-pressed=true],.chips button[aria-pressed=true]{background:var(--water);border-color:var(--water);color:#fff}
+.seg button:focus-visible,.chips button:focus-visible,#play:focus-visible,input:focus-visible,.handle:focus-visible{outline:3px solid var(--contour);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}
+.chips button{padding:7px 12px;font-size:15px}
+.rows{display:grid;gap:6px;margin-bottom:10px}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3.4em;gap:10px;align-items:center;font-size:15px}
+.row .bar{height:12px;background:var(--sheet2);border-radius:3px;overflow:hidden}
+.row .bar i{display:block;height:100%;background:var(--water);border-radius:3px}
+.row b{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.row.cur span{font-weight:700}
+.player{display:flex;align-items:center;gap:12px;margin:6px 0 10px}
+.player input{flex:1;accent-color:var(--water);height:44px}
+#play{width:44px;height:44px;border-radius:50%;border:1px solid var(--water);background:var(--water);color:#fff;cursor:pointer;font-size:16px}
+#yr-lab{font-family:Alegreya,serif;font-size:30px;min-width:3ch}
+.whatif{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 16px;margin-bottom:8px}
+.whatif b{font-family:Alegreya,serif;font-size:28px;white-space:nowrap}
+.pix{border-top:1px solid var(--rule);padding-top:12px;margin-top:4px}
+.pix h3{font-size:22px;margin-bottom:6px}
+.pix .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:8px 14px;margin:8px 0 10px}
+.pix .kv b{display:block;font-family:Alegreya,serif;font-size:24px;line-height:1.1;white-space:nowrap}
+.pix .kv span{font-size:14px;color:var(--soft)}
+.legend-row{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:14px;margin:6px 0 8px}
+.legend-row label{display:flex;align-items:center;gap:6px;cursor:pointer;min-height:32px}
+.legend-row i{display:inline-block;width:22px;height:0;border-top:3px solid}
+.list{margin:0;padding-left:1.1em}.list li{margin-bottom:8px}
+.maptitle{position:absolute;top:10px;left:56px;right:110px;z-index:500;font-family:Alegreya,serif;font-size:19px;line-height:1.2;pointer-events:none;text-wrap:balance;text-shadow:0 0 4px var(--sheet),0 0 4px var(--sheet)}
+.legend{position:absolute;right:10px;bottom:28px;z-index:500;background:color-mix(in srgb,var(--sheet) 92%,transparent);border:1px solid var(--rule);border-radius:8px;padding:8px 10px;font-size:13px;width:min(230px,45%)}
+.legend .ramp{height:10px;border-radius:2px;margin:4px 0 2px}
+.legend .ends{display:flex;justify-content:space-between;color:var(--soft);font-variant-numeric:tabular-nums}
+.readout{position:absolute;left:10px;bottom:28px;z-index:500;background:color-mix(in srgb,var(--sheet) 92%,transparent);border:1px solid var(--rule);border-radius:8px;padding:7px 10px;font-size:14px;max-width:min(260px,50%);line-height:1.35}
+.readout b{font-family:Alegreya,serif;font-size:18px}
+.basemap{position:absolute;top:10px;right:10px;z-index:500;background:var(--sheet);border:1px solid var(--rule);border-radius:8px;padding:6px 10px;font-size:14px;display:flex;gap:6px;align-items:center;min-height:36px;cursor:pointer}
+.swipe{position:absolute;inset:0;z-index:450;pointer-events:none}
+.swipe .handle{position:absolute;top:0;bottom:0;left:50%;width:4px;margin-left:-2px;background:var(--contour);pointer-events:auto;cursor:ew-resize;touch-action:none}
+.swipe .handle::after{content:"⇆";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:36px;height:36px;border-radius:50%;background:var(--contour);color:#fff;display:grid;place-items:center;font-size:18px}
+.stn-lab{background:none;border:0;box-shadow:none;font-weight:700;font-size:13px;color:var(--ink);text-shadow:0 0 3px var(--sheet),0 0 3px var(--sheet),0 0 3px var(--sheet)}
+.stn-lab::before{display:none}
+@media(max-width:860px){.maptitle{font-size:15px;left:50px;right:100px}.legend{bottom:22px;padding:5px 7px;font-size:12px;width:min(170px,44%)}.legend .ramp{height:7px}.readout{bottom:22px;font-size:13px;display:none}.readout.live{display:block}}
+</style>
+
+<style>
+.foot{background:var(--sheet);border-top:1px solid var(--rule);display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:18px 40px;font-size:15px;color:var(--soft)}
+.foot h3{font-size:20px;color:var(--ink);margin-bottom:8px}
+.foot p{margin:0 0 8px}
+</style>
+<footer class="band foot">
+  <div><h3>How it was made</h3><p>MODIS Aqua MYD11A1 v6 night LST (QC-filtered) and MYD13A2 NDVI, 2009–2018, processed in QGIS with Python and GDAL. Logistic models tested by leaving out one station at a time. Re-run of my MSc in GIS &amp; Remote Sensing, University of the Witwatersrand, 2020.</p></div>
+  <div><h3>Data</h3><p>NASA LP DAAC (MODIS). South African Weather Service station records, shown here only as aggregates. Boundaries: Municipal Demarcation Board.</p></div>
+  <div><h3>Credit</h3><p>© Seabilwe P.L. Tilodi, 2026. Please credit when reusing the maps or figures. Code: frost-watch-za.</p></div>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const BASE = document.querySelector('meta[name=data-base]').content || '';
+const $ = s => document.querySelector(s);
+const esc = v => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+// colour ramps: [value 0-1, hex]
+const RAMP = {
+  frost: [[0,'#F2F4EA'],[.25,'#C6DAE5'],[.5,'#7BAACA'],[.75,'#2F6F9A'],[1,'#132F47']],
+  lst: [[0,'#173f5e'],[.25,'#4f8bb3'],[.4286,'#e9ecdf'],[.62,'#d6b08a'],[1,'#7A4B26']],
+  valid: [[0,'#F0E3D3'],[.5,'#B79A78'],[1,'#3d4a44']]
+};
+const hex = h => [1,3,5].map(i => parseInt(h.slice(i,i+2),16));
+function lut(stops){ const t = new Uint8ClampedArray(256*3);
+  for(let i=0;i<256;i++){ const v=i/255; let k=0; while(k<stops.length-2 && v>stops[k+1][0]) k++;
+    const [a,ca]=stops[k],[b,cb]=stops[k+1], f=Math.min(1,Math.max(0,(v-a)/(b-a))), A=hex(ca),B=hex(cb);
+    for(let c=0;c<3;c++) t[i*3+c]=A[c]+(B[c]-A[c])*f; } return t; }
+const LUT = {frost:lut(RAMP.frost), lst:lut(RAMP.lst), valid:lut(RAMP.valid)};
+const grad = s => 'linear-gradient(90deg,'+s.map(([v,c])=>c+' '+(v*100)+'%').join(',')+')';
+
+let M, ST, MOD, ND, LY = {}, W, H, map, ovA, ovB, cv, cx, stnLayer, pixMarker;
+const state = {step:'intro', month:'jja', year:2011, def:'frost_lt2', dt:0, stn:'Ficksburg', pix:[-28.42, 28.62], rocShow:{}};
+
+// ---------- data ----------
+async function getJSON(f){ const r = await fetch(BASE+f); if(!r.ok) throw new Error(f); return r.json(); }
+function loadImg(f){ return new Promise((ok,no)=>{ const im=new Image(); im.onload=()=>ok(im); im.onerror=()=>no(new Error(f)); im.src=BASE+f; }); }
+async function boot(){
+  const msg = $('#loadmsg');
+  [M, ST, MOD, ND] = await Promise.all(['manifest.json','stations.json','models.json','ndvi.json'].map(getJSON));
+  W = M.grid.width; H = M.grid.height;
+  let done = 0;
+  const c = document.createElement('canvas'); c.width=W; c.height=H; const g = c.getContext('2d',{willReadFrequently:true});
+  for(const p of M.packs){
+    const im = await loadImg(p.src); g.clearRect(0,0,W,H); g.drawImage(im,0,0);
+    const d = g.getImageData(0,0,W,H).data;
+    p.layers.forEach((name,k)=>{ const a = new Uint8Array(W*H); for(let i=0;i<W*H;i++) a[i]=d[i*4+k]; LY[name]=a; });
+    msg.textContent = `Loading map data: image ${++done} of ${M.packs.length}`;
+  }
+  msg.textContent = 'Scroll on: the map follows the story.';
+  $('#hf-jja').textContent = Math.round(M.province.jja)+'%';
+  cv = document.createElement('canvas'); cv.width=W; cv.height=H; cx = cv.getContext('2d');
+  initMap(); initControls(); setStep('intro', true); drawAllFigs();
+}
+
+// ---------- rendering a layer to an image ----------
+function paint(values, kind, scale){ // values: Uint8Array (255 = nodata), scale maps raw -> 0..255 index
+  const img = cx.createImageData(W,H), o = img.data, t = LUT[kind];
+  for(let i=0;i<W*H;i++){ const v = values[i]; if(v===255){ o[i*4+3]=0; continue; }
+    const k = Math.max(0,Math.min(255, Math.round(scale(v)))); o[i*4]=t[k*3]; o[i*4+1]=t[k*3+1]; o[i*4+2]=t[k*3+2]; o[i*4+3]=235; }
+  cx.putImageData(img,0,0); return cv.toDataURL('image/png');
+}
+const S = { pct: v => v*2.55, lst: v => ((v/5-20)+6)/14*255, valid: v => (v*4-400)/(740-400)*255 };
+let whatIf = null;
+function layerFor(name){
+  if(name==='whatif'){
+    const {b0,b1} = MOD.coef.frost_lt0, src = LY.lst_jja; whatIf = new Uint8Array(W*H);
+    for(let i=0;i<W*H;i++){ const v=src[i]; if(v===255){whatIf[i]=255;continue;} const lst=v/5-20 + state.dt;
+      whatIf[i] = Math.round(100/(1+Math.exp(-(b0+b1*lst)))); }
+    return {url: paint(whatIf,'frost',S.pct), kind:'frost', unit:'%', title:'Chance of air frost'};
+  }
+  if(name==='lst_jja') return {url: paint(LY.lst_jja,'lst',S.lst), kind:'lst', title:'Mean winter-night LST, 2009–2018'};
+  if(name==='valid_jja') return {url: paint(LY.valid_jja,'valid',S.valid), kind:'valid', title:'Usable nights (of 920)'};
+  return {url: paint(LY[name],'frost',S.pct), kind:'frost', title:''};
+}
+function value(name, i){
+  const a = name==='whatif' ? whatIf : LY[name]; if(!a) return null; const v=a[i]; if(v===255) return null;
+  if(name==='lst_jja') return (v/5-20).toFixed(1)+' °C';
+  if(name==='valid_jja') return (v*4)+' nights';
+  return v+'%';
+}
+
+// ---------- map ----------
+function initMap(){
+  const b = M.grid.bounds;
+  map = L.map('map',{zoomControl:true,attributionControl:true,scrollWheelZoom:false,minZoom:6,maxZoom:11,zoomSnap:.25,maxBounds:L.latLngBounds(b).pad(.6)});
+  map.attributionControl.setPrefix(false).addAttribution('MODIS: NASA LP DAAC · stations: SAWS');
+  map.fitBounds(b,{padding:[18,18]});
+  map.on('focus',()=>map.scrollWheelZoom.enable()); map.on('blur',()=>map.scrollWheelZoom.disable());
+  // graticule like a survey sheet
+  const gl = []; for(let lat=-31;lat<=-26;lat++) gl.push([[lat,23.5],[lat,30.5]]); for(let lon=24;lon<=30;lon++) gl.push([[-31.2,lon],[-26.2,lon]]);
+  L.polyline(gl,{color:css('--rule'),weight:1,dashArray:'2 4',interactive:false}).addTo(map);
+  ovA = L.imageOverlay(cv.toDataURL(), b, {interactive:false}).addTo(map);
+  ovB = L.imageOverlay(cv.toDataURL(), b, {interactive:false,opacity:0});
+  getJSON('districts.geojson').then(g=>L.geoJSON(g,{style:{color:'#ffffff',weight:1.2,opacity:.9,fill:false},interactive:false}).addTo(map));
+  getJSON('free_state.geojson').then(g=>L.geoJSON(g,{style:{color:css('--ink'),weight:1.6,fill:false},interactive:false}).addTo(map));
+  getJSON('seam.geojson').then(g=>{ seam = L.geoJSON(g,{style:{color:'#E07B2E',weight:2.5,dashArray:'7 5'},interactive:false}); });
+  stnLayer = L.layerGroup().addTo(map);
+  ST.forEach(s=>{
+    const m = L.circleMarker([s.lat,s.lon],{radius:5.5,color:'#fff',weight:1.5,fillColor:'#1b1b1b',fillOpacity:1});
+    m.bindTooltip(s.name,{permanent:true,direction:'right',offset:[6,0],className:'stn-lab'});
+    m.on('click',()=>{ state.stn=s.name; renderStation(); if(state.step!=='station') document.querySelector('[data-s=station]').scrollIntoView({behavior:'smooth'}); });
+    m.addTo(stnLayer);
+  });
+  pixMarker = L.circleMarker(state.pix,{radius:8,color:css('--contour'),weight:3,fill:false});
+  map.on('mousemove',e=>readout(e.latlng));
+  map.on('click',e=>{ readout(e.latlng); if(state.step==='pixel'){ state.pix=[e.latlng.lat,e.latlng.lng]; renderPixel(); } });
+  map.on('move zoom',placeSwipe);
+  let tiles = null;
+  $('#bm').addEventListener('change',e=>{ if(e.target.checked){ tiles = tiles || L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png',{attribution:'© OpenStreetMap, © CARTO',subdomains:'abcd'}); tiles.addTo(map); tiles.bringToBack(); } else if(tiles) map.removeLayer(tiles); });
+}
+let seam = null, current = 'frost_jja';
+function idxOf(ll){
+  const p = L.CRS.EPSG3857.project(ll), [x0,,,y1] = M.grid.merc;
+  const c = Math.floor((p.x-x0)/1000), r = Math.floor((y1-p.y)/1000);
+  return (c<0||r<0||c>=W||r>=H) ? -1 : r*W+c;
+}
+function readout(ll){
+  const i = idxOf(ll), box = $('#readout'); box.classList.add('live');
+  const v = i<0 ? null : value(current,i);
+  if(v===null){ box.textContent = 'Outside the Free State'; return; }
+  box.innerHTML = `<b>${esc(v)}</b><br>${esc(layerTitle(current))}<br><span class="note">${ll.lat.toFixed(3)}°, ${ll.lng.toFixed(3)}°</span>`;
+}
+function layerTitle(n){
+  if(n==='whatif') return `chance of air frost on a clear night ${dtText()}`;
+  if(n==='lst_jja') return 'mean winter-night LST';
+  if(n==='valid_jja') return 'usable nights, 2009–2018';
+  const m = {jja:'June–August 2009–2018',jun:'June, 2009–2018',jul:'July, 2009–2018',aug:'August, 2009–2018'}[n.slice(6)] || ('winter '+n.slice(6));
+  return 'clear nights below 0 °C, '+m;
+}
+function show(name){
+  current = name; const r = layerFor(name); ovA.setUrl(r.url);
+  const t = {frost:'Clear nights with LST below 0 °C', lst:'Mean night LST', valid:'Usable nights'}[r.kind];
+  const ends = {frost:['0%','50%','100%'], lst:['−6 °C','0','+8 °C'], valid:['≤400','','740']}[r.kind];
+  $('#legend').innerHTML = `${esc(name==='whatif'?'Chance of air frost':t)}<div class="ramp" style="background:${grad(RAMP[r.kind])}"></div><div class="ends">${ends.map(e=>`<span>${esc(e)}</span>`).join('')}</div>`;
+  $('#maptitle').textContent = name==='whatif' ? `A clear night ${dtText()}` : layerTitle(name).replace(/^./,c=>c.toUpperCase());
+}
+
+// ---------- swipe ----------
+let swipeX = .5;
+function placeSwipe(){
+  const on = state.step==='seam'; $('#swipe').hidden = !on;
+  if(!on){ if(ovB._map) map.removeLayer(ovB); const im=ovA.getElement(); if(im) im.style.clipPath=''; return; }
+  const box = $('#map').getBoundingClientRect(), x = box.width*swipeX;
+  $('#swipe .handle').style.left = x+'px'; $('#swipe .handle').setAttribute('aria-valuenow',Math.round(swipeX*100));
+  const a = ovA.getElement(), b = ovB.getElement(); if(!a||!b) return;
+  const ra = a.getBoundingClientRect(), cut = box.left + x - ra.left;
+  a.style.clipPath = `inset(0 ${Math.max(0,ra.width-cut)}px 0 0)`; b.style.clipPath = `inset(0 0 0 ${Math.max(0,cut)}px)`;
+}
+function initSwipe(){
+  const h = $('#swipe .handle'); let drag=false;
+  const mv = e=>{ if(!drag) return; const box=$('#map').getBoundingClientRect(); swipeX=Math.min(.97,Math.max(.03,(e.clientX-box.left)/box.width)); placeSwipe(); };
+  h.addEventListener('pointerdown',e=>{drag=true;h.setPointerCapture(e.pointerId);map.dragging.disable();});
+  h.addEventListener('pointermove',mv);
+  h.addEventListener('pointerup',()=>{drag=false;map.dragging.enable();});
+  h.addEventListener('keydown',e=>{ if(e.key==='ArrowLeft'||e.key==='ArrowRight'){ swipeX=Math.min(.97,Math.max(.03,swipeX+(e.key==='ArrowLeft'?-.05:.05))); placeSwipe(); e.preventDefault(); } });
+}
+
+// ---------- steps ----------
+function setStep(s, first){
+  state.step = s; stopPlay();
+  document.querySelectorAll('.step').forEach(el=>el.classList.toggle('on', el.dataset.s===s));
+  const fs = L.latLngBounds(M.grid.bounds);
+  ovA.setOpacity(s==='stations' ? .45 : (s==='model'||s==='ndvi') ? .6 : 1);
+  if(pixMarker._map) map.removeLayer(pixMarker);
+  if(seam && seam._map && s!=='seam') map.removeLayer(seam);
+  const lay = {intro:'frost_jja', stations:'frost_jja', lst:'lst_jja', where:'frost_'+state.month, winters:'frost_'+state.year,
+               pixel:'frost_jja', station:'frost_jja', model:'frost_jja', whatif:'whatif', ndvi:'frost_jja', seam:'frost_jja', next:'frost_jja'}[s];
+  show(lay);
+  if(s==='seam'){ const r = layerFor('valid_jja'); ovB.setUrl(r.url); ovB.setOpacity(1); ovB.addTo(map); if(seam) seam.addTo(map);
+    $('#legend').innerHTML = `Left: clear nights below 0 °C<div class="ramp" style="background:${grad(RAMP.frost)}"></div><div class="ends"><span>0%</span><span>100%</span></div>Right: usable nights<div class="ramp" style="background:${grad(RAMP.valid)}"></div><div class="ends"><span>≤400</span><span>740</span></div>`;
+    $('#maptitle').textContent = 'Frost share | usable nights'; }
+  if(s==='pixel'){ pixMarker.setLatLng(state.pix).addTo(map); renderPixel(); }
+  if(s==='station'){ renderStation(); const st = ST.find(x=>x.name===state.stn); map.flyTo([st.lat,st.lon],8.5,{duration:first?0:.8}); }
+  else if(s==='seam') map.flyToBounds([[-30.75,24.3],[-29.2,27.6]],{duration:.8});
+  else if(!first) map.flyToBounds(fs,{padding:[18,18],duration:.8});
+  placeSwipe();
+}
+function initControls(){
+  const io = new IntersectionObserver(es=>{ es.forEach(e=>{ if(e.isIntersecting) setStep(e.target.dataset.s); }); },{rootMargin:'-45% 0px -50% 0px'});
+  document.querySelectorAll('.step').forEach(el=>io.observe(el));
+  $('#seg-month').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; state.month=b.dataset.m; pressed('#seg-month',b); show('frost_'+state.month); monthRows(); });
+  $('#seg-def').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; state.def=b.dataset.d; pressed('#seg-def',b); drawFig('roc'); });
+  $('#yr').addEventListener('input',e=>{ setYear(+e.target.value); });
+  $('#play').addEventListener('click',()=> playing ? stopPlay() : startPlay());
+  $('#dt').addEventListener('input',e=>{ state.dt=-(+e.target.value); dtUpdate(); if(state.step==='whatif') show('whatif'); });
+  $('#chips').innerHTML = ST.map(s=>`<button data-n="${esc(s.name)}" aria-pressed="${s.name===state.stn}">${esc(s.name)}</button>`).join('');
+  $('#chips').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; state.stn=b.dataset.n; renderStation(); const st=ST.find(x=>x.name===state.stn); map.flyTo([st.lat,st.lon],8.5,{duration:.8}); });
+  initSwipe(); monthRows(); dtUpdate(); renderPixel(); renderStation();
+  addEventListener('resize',placeSwipe);
+}
+const pressed = (g,b)=>document.querySelectorAll(g+' button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+function monthRows(){
+  const p = M.province.months, rows=[['jun','June'],['jul','July'],['aug','August']];
+  $('#month-rows').innerHTML = rows.map(([k,n])=>`<div class="row${state.month===k?' cur':''}"><span>${n}</span><div class="bar"><i style="width:${p[k]}%"></i></div><b>${p[k].toFixed(0)}%</b></div>`).join('') +
+    `<div class="row${state.month==='jja'?' cur':''}"><span>Whole winter</span><div class="bar"><i style="width:${M.province.jja}%"></i></div><b>${M.province.jja.toFixed(0)}%</b></div>`;
+}
+let playing = null;
+function setYear(y){ state.year=y; $('#yr').value=y; $('#yr-lab').textContent=y; if(state.step==='winters') show('frost_'+y); drawFig('winters'); }
+function startPlay(){ $('#play').textContent='❚❚'; $('#play').setAttribute('aria-label','Pause'); playing = setInterval(()=>setYear(state.year>=2018?2009:state.year+1),1100); }
+function stopPlay(){ if(playing){ clearInterval(playing); playing=null; } const b=$('#play'); if(b){ b.textContent='▶'; b.setAttribute('aria-label','Play winters'); } }
+const dtText = ()=> state.dt===0 ? 'as cold as an average winter night' : `${Math.abs(state.dt)} °C ${state.dt<0?'colder':'warmer'} than average`;
+function dtUpdate(){
+  $('#dt-lab').textContent = state.dt===0 ? 'An average night' : `${Math.abs(state.dt)} °C ${state.dt<0?'colder':'warmer'}`;
+  if(!LY.lst_jja) return; layerFor('whatif'); let n=0,k=0; for(const v of whatIf){ if(v===255) continue; n++; if(v>=50) k++; }
+  $('#dt-out').textContent = `air frost more likely than not on ${Math.round(k/n*100)}% of the province`;
+}
+
+// ---------- panels ----------
+function renderPixel(){
+  if(!LY.frost_jja) return; const i = idxOf(L.latLng(state.pix)); const box = $('#pix');
+  if(pixMarker) pixMarker.setLatLng(state.pix);
+  if(i<0 || LY.frost_jja[i]===255){ box.innerHTML='<p class="note">That point is outside the Free State. Try another.</p>'; return; }
+  const yrs = M.years.map(y=>LY['frost_'+y][i]), mo = ['jun','jul','aug'].map(m=>LY['frost_'+m][i]);
+  box.innerHTML = `<h3>${Math.abs(state.pix[0]).toFixed(2)}° S, ${state.pix[1].toFixed(2)}° E</h3>
+    <div class="kv"><div><b>${LY.frost_jja[i]}%</b><span>clear winter nights below 0 °C</span></div><div><b>${(LY.lst_jja[i]/5-20).toFixed(1)} °C</b><span>mean winter-night LST</span></div><div><b>${LY.valid_jja[i]*4}</b><span>usable nights of 920</span></div></div>
+    <div class="fig" id="f-pix" style="height:120px" role="img" aria-label="This pixel's frost share by winter"></div>
+    <div class="rows">${mo.map((v,k)=>`<div class="row"><span>${['June','July','August'][k]}</span><div class="bar"><i style="width:${v===255?0:v}%"></i></div><b>${v===255?'–':v+'%'}</b></div>`).join('')}</div>`;
+  figs.pix = {el:$('#f-pix'), draw:s=>bars(s, M.years, yrs.map(v=>v===255?null:v), null, M.years.map(y=>M.province.winters[y]))};
+  watch('pix');
+}
+function renderStation(){
+  if(!ST) return; const s = ST.find(x=>x.name===state.stn);
+  document.querySelectorAll('#chips button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.n===s.name));
+  const bias = s.bias>0 ? `${s.bias} °C warmer than the screen` : s.bias<0 ? `${-s.bias} °C colder than the screen` : 'same as the screen';
+  const why = s.bias<=-1.5 ? 'A likely reason: the station stands higher than colder hollows inside its 1 km pixel.' : s.bias>=3 ? 'The pixel stays warmer than the screen, so LST misses some of its frost.' : 'Pixel and screen agree reasonably well.';
+  $('#stn').innerHTML = `<h3>${esc(s.name)} <span class="note">${s.elev} m</span></h3>
+    <div class="kv"><div><b>${s.frost0}</b><span>air-frost nights per winter (of 92)</span></div><div><b>${s.afdd}</b><span>frost degree days per winter</span></div><div><b>${esc(s.bias>0?'+':'')}${s.bias} °C</b><span>pixel LST minus screen Tmin</span></div></div>
+    <div class="fig" id="f-stn" style="height:130px" role="img" aria-label="Air-frost nights per winter at this station"></div>
+    <p class="note">Night LST here averages ${esc(bias)} (r = ${s.r}). ${esc(why)}</p>`;
+  figs.stn = {el:$('#f-stn'), draw:sv=>bars(sv, M.years, M.years.map(y=>s.winters[y]??null), 92, null)};
+  watch('stn');
+}
+
+// ---------- figures (SVG at real pixel size) ----------
+const figs = {}, obs = {};
+function watch(k){ const f = figs[k]; if(!f||!f.el) return; if(obs[k]) obs[k].disconnect(); obs[k] = new ResizeObserver(()=>{ const sv=svg(f.el); f.draw(sv); }); obs[k].observe(f.el); }
+function svg(el){ let s = el.querySelector('svg'); if(!s){ s=document.createElementNS('http://www.w3.org/2000/svg','svg'); el.appendChild(s);} s.innerHTML=''; s.W=el.clientWidth; s.H=el.clientHeight; return s; }
+const el = (s,tag,a,txt)=>{ const e=document.createElementNS('http://www.w3.org/2000/svg',tag); for(const k in a) e.setAttribute(k,a[k]); if(txt!=null) e.textContent=txt; s.appendChild(e); return e; };
+function drawFig(k){ const f=figs[k]; if(f&&f.el) f.draw(svg(f.el)); }
+function bars(s, xs, vs, ymax, ref){
+  const W=s.W,H=s.H,ml=28,mr=6,mt=16,mb=20, n=xs.length, bw=(W-ml-mr)/n, top=ymax||Math.max(...vs.filter(v=>v!=null),...(ref||[0]))*1.12||1;
+  const y=v=>mt+(H-mt-mb)*(1-v/top);
+  [0,Math.round(top/2)].forEach(t=>{ el(s,'line',{x1:ml,x2:W-mr,y1:y(t),y2:y(t),stroke:css('--rule')}); el(s,'text',{x:ml-4,y:y(t)+4,'text-anchor':'end'},t); });
+  vs.forEach((v,i)=>{ const x=ml+i*bw; if(v!=null){ const cur = xs[i]===state.year && s.parentNode.id==='f-winters';
+      el(s,'rect',{x:x+bw*.18,y:y(v),width:bw*.64,height:Math.max(0,y(0)-y(v)),rx:3,fill:cur?css('--contour'):css('--water')});
+      if(W>420||i%2===0) el(s,'text',{x:x+bw/2,y:y(v)-4,'text-anchor':'middle'},Math.round(v)); }
+    if(W>360||i%3===0) el(s,'text',{x:x+bw/2,y:H-4,'text-anchor':'middle'},String(xs[i]).slice(W>460?0:2));
+    if(ref&&ref[i]!=null) el(s,'line',{x1:x+bw*.12,x2:x+bw*.88,y1:y(ref[i]),y2:y(ref[i]),stroke:css('--ink'),'stroke-width':2}); });
+  if(ref) el(s,'text',{x:W-mr,y:11,'text-anchor':'end'},'— province mean');
+}
+function drawAllFigs(){
+  figs.winters = {el:$('#f-winters'), draw:s=>bars(s, M.years, M.years.map(y=>M.province.winters[y]), null, null)};
+  figs.hist = {el:$('#f-hist'), draw:s=>{
+    const h=MOD.hist2d, e=h.edges, n=e.length-1, W=s.W,H=s.H, m=34, side=Math.min(W-m-8,H-m-8), ox=m, oy=8;
+    const sc = v=> (v-e[0])/(e[n]-e[0])*side, mx=Math.max(...h.counts.flat()), t=LUT.frost;
+    h.counts.forEach((col,i)=>col.forEach((c,j)=>{ if(!c) return; const k=Math.round(Math.log1p(c)/Math.log1p(mx)*230)+25;
+      el(s,'rect',{x:ox+sc(e[i]),y:oy+side-sc(e[j+1]),width:side/n+.5,height:side/n+.5,fill:`rgb(${t[k*3]},${t[k*3+1]},${t[k*3+2]})`}); }));
+    el(s,'rect',{x:ox,y:oy,width:side,height:side,fill:'none',stroke:css('--rule')});
+    el(s,'line',{x1:ox,y1:oy+side,x2:ox+side,y2:oy,stroke:css('--soft'),'stroke-dasharray':'3 3'});
+    const a=MOD.agreement, f=x=>a.intercept+a.slope*x;
+    el(s,'line',{x1:ox+sc(e[0]),y1:oy+side-sc(f(e[0])),x2:ox+sc(e[n]),y2:oy+side-sc(f(e[n])),stroke:css('--contour'),'stroke-width':2.5});
+    [-10,0,10].forEach(v=>{ el(s,'text',{x:ox+sc(v),y:oy+side+16,'text-anchor':'middle'},v); el(s,'text',{x:ox-6,y:oy+side-sc(v)+4,'text-anchor':'end'},v); });
+    const tx = ox+side+10; if(W-tx>110){ el(s,'text',{x:tx,y:oy+16},`r = ${a.r}`); el(s,'text',{x:tx,y:oy+34},`RMSE ${a.rmse} °C`); el(s,'text',{x:tx,y:oy+52},`${a.n.toLocaleString()} nights`);
+      el(s,'text',{x:tx,y:oy+side},'x: night LST °C'); el(s,'text',{x:tx,y:oy+side-18},'y: screen Tmin °C'); }
+  }};
+  figs.roc = {el:$('#f-roc'), draw:s=>{
+    const W=s.W,H=s.H,m=38, side=Math.min(W-m-10,H-m-40), ox=m, oy=6, R=MOD.roc[state.def];
+    const spec=[['M0_thesis_replica_LST_FDD_GDD',css('--contour'),'2020 set-up: LST + FDD + GDD','6 4'],['M1_LST_only',css('--water'),'LST only',''],['M2_LST_elev_month',css('--veld'),'LST + elevation + month','']];
+    el(s,'rect',{x:ox,y:oy,width:side,height:side,fill:'none',stroke:css('--rule')});
+    el(s,'line',{x1:ox,y1:oy+side,x2:ox+side,y2:oy,stroke:css('--rule')});
+    [0,.5,1].forEach(v=>{ el(s,'text',{x:ox+v*side,y:oy+side+16,'text-anchor':'middle'},v); el(s,'text',{x:ox-6,y:oy+side-v*side+4,'text-anchor':'end'},v); });
+    el(s,'text',{x:ox+side/2,y:oy+side+32,'text-anchor':'middle'},'false-alarm rate');
+    el(s,'text',{x:ox+8,y:oy+16},'hit rate');
+    spec.forEach(([k,c,,d])=>{ if(state.rocShow[k]===false) return; const pts=R[k].map(([a,b])=>`${ox+a*side},${oy+side-b*side}`).join(' ');
+      el(s,'polyline',{points:pts,fill:'none',stroke:c,'stroke-width':2.5,'stroke-dasharray':d}); });
+    const P = MOD.performance.filter(p=>p.response===state.def);
+    $('#roc-leg').innerHTML = spec.map(([k,c,lab,d])=>{ const p=P.find(q=>q.model===k); return `<label><input type="checkbox" data-k="${k}" ${state.rocShow[k]===false?'':'checked'}><i style="border-color:${c};border-top-style:${d?'dashed':'solid'}"></i>${esc(lab)} <b>${p?(+p.station_cv_auc).toFixed(2):''}</b></label>`; }).join('');
+  }};
+  figs.ndvi = {el:$('#f-ndvi'), draw:s=>{
+    const P=ND.points, W=s.W,H=s.H, ml=40,mr=8,mt=8,mb=34, xs=P.map(p=>p[2]), ys=P.map(p=>p[3]);
+    const x0=0,x1=Math.ceil(Math.max(...xs)/100)*100, y0=Math.floor(Math.min(...ys)*20)/20, y1=0;
+    const X=v=>ml+(v-x0)/(x1-x0)*(W-ml-mr), Y=v=>mt+(y1-v)/(y1-y0)*(H-mt-mb);
+    [y0,(y0+y1)/2,0].forEach(v=>{ el(s,'line',{x1:ml,x2:W-mr,y1:Y(v),y2:Y(v),stroke:css('--rule')}); el(s,'text',{x:ml-5,y:Y(v)+4,'text-anchor':'end'},v.toFixed(2)); });
+    [0,x1/2,x1].forEach(v=>el(s,'text',{x:X(v),y:H-18,'text-anchor':'middle'},v));
+    el(s,'text',{x:(ml+W)/2,y:H-2,'text-anchor':'middle'},'frost degree days in that winter');
+    P.forEach(p=>el(s,'circle',{cx:X(p[2]),cy:Y(p[3]),r:4.5,fill:css('--veld'),'fill-opacity':.75,stroke:css('--sheet'),'stroke-width':1}));
+    const sm=ND.summary; $('#ndvi-note').textContent = `Each dot is one station-winter (n = ${sm.n}). NDVI change, June to August, against frost degree days: Spearman ρ = ${sm.spearman_between} (p = ${sm.p_between}), no relationship.`;
+  }};
+  ['winters','hist','roc','ndvi'].forEach(watch);
+  $('#roc-leg').addEventListener('change',e=>{ const k=e.target.dataset.k; if(k){ state.rocShow[k]=e.target.checked; drawFig('roc'); } });
+}
+
+boot().catch(err=>{ $('#loadmsg').textContent = 'The map data could not be loaded ('+err.message+'). The text above still tells the story.'; });
+}
+</script>
+</body>
+</html>

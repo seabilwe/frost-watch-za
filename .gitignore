@@ -1,0 +1,10 @@
+# SAWS station data are licensed: never publish daily records
+data/stations_daily.csv
+data/station_lst_daily.csv
+outputs/results/station_daily_indices.csv
+outputs/results/model_table_station_nights.csv
+# large or machine-specific
+raw/*.hdf
+run_log.txt
+*.qgz~
+__pycache__/

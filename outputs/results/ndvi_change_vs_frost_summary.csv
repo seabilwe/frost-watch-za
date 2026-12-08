@@ -1,0 +1,8 @@
+,0
+n,90.0
+mean_ndvi_change,-0.0676
+share_declining,1.0
+spearman_between,0.0979
+p_between,0.3588
+spearman_within_station,0.1363
+p_within_station,0.2004
